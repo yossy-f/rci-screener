@@ -1,0 +1,53 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>週足RCIスクリーナー</title>
+<style>
+:root{color-scheme:light;--bg:#f5f6f8;--card:#fff;--fg:#1b2330;--sub:#647084;--line:#dde1e8;--ac:#1f5fd0;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#11151c;--card:#1a202a;--fg:#e8ecf2;--sub:#98a3b5;--line:#2d3542;--ac:#6c9cf5;--on:#0c1018}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#11151c;--card:#1a202a;--fg:#e8ecf2;--sub:#98a3b5;--line:#2d3542;--ac:#6c9cf5;--on:#0c1018}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px}h1{font-size:1.4rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button[aria-pressed=true]{background:var(--ac);color:var(--on);border-color:var(--ac)}
+input[type=number]{width:7em}p{margin:6px 0;color:var(--sub)}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th{cursor:pointer;color:var(--sub);font-weight:600}td:nth-child(-n+2),th:nth-child(-n+2){text-align:left}
+</style></head><body><main>
+<h1>週足RCIスクリーナー</h1>
+<div class="card"><p id="info">データを読み込み中…</p></div>
+<div class="card"><div class="row" id="modes"></div><p id="desc"></p>
+<div class="row"><select id="market"><option value="">全市場</option><option>プライム</option><option>スタンダード</option><option>グロース</option></select>
+<label>時価総額 <input type="number" id="cap" min="0" step="50"> 億円以上</label>
+<label>週出来高 <input type="number" id="vol" min="0" step="10000"> 株以上</label></div></div>
+<div class="card"><p id="count"></p><div class="wrap"><table id="tbl"></table></div></div>
+</main><script>
+const M=[["底打ち狙い","前週の9週RCIが-80以下で、今週上昇",r=>r.RCI9前週<=-80&&r.RCI9>r.RCI9前週,"RCI9前週",1],
+["押し目買い","26週RCIが+50以上、かつ9週RCIが-50以下",r=>r.RCI26>=50&&r.RCI9<=-50,"RCI9",1],
+["トレンド転換","9週RCIが26週RCIを下から上に抜けた",r=>r.RCI9前週<=r.RCI26前週&&r.RCI9>r.RCI26,"RCI26",-1]];
+const COLS=["コード","銘柄名","終値","RCI9前週","RCI9","RCI13","RCI26","時価総額億円"];
+let data=[],mode=0,sort=M[0][3],dir=M[0][4];
+const $=id=>document.getElementById(id);
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function parse(t){const rows=[];let row=[],v="",q=false;t=t.replace(/^\uFEFF/,"");
+for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){v+='"';i++}else q=false}else v+=c}
+else if(c=='"')q=true;else if(c==','){row.push(v);v=""}else if(c=='\n'){row.push(v.replace(/\r$/,""));rows.push(row);row=[];v=""}else v+=c}
+if(v||row.length){row.push(v);rows.push(row)}
+const h=rows.shift()||[];return rows.map(r=>Object.fromEntries(h.map((k,i)=>[k,["コード","銘柄名","市場","週"].includes(k)?r[i]:r[i]===""||r[i]==null?NaN:+r[i]])))}
+function draw(){
+[...$("modes").children].forEach((b,i)=>b.setAttribute("aria-pressed",i==mode));$("desc").textContent=M[mode][1];
+const mk=$("market").value,cap=+$("cap").value,vol=+$("vol").value;
+const res=data.filter(r=>M[mode][2](r)&&(!mk||r.市場.includes(mk))&&(!cap||r.時価総額億円>=cap)&&(!vol||r.平均週出来高>=vol))
+.sort((a,b)=>{const x=a[sort],y=b[sort];if(typeof x=="string")return dir*x.localeCompare(y,"ja");return Number.isNaN(x)?1:Number.isNaN(y)?-1:dir*(x-y)});
+$("count").textContent=data.length?res.length+"件":"";
+const t=$("tbl");t.textContent="";if(!data.length)return;
+const head=el("tr","");COLS.forEach(c=>{const th=el("th",c+(c==sort?(dir>0?" ▲":" ▼"):""));th.onclick=()=>{dir=sort==c?-dir:1;sort=c;draw()};head.append(th)});t.append(head);
+res.forEach(r=>{const tr=el("tr","");COLS.forEach(c=>{const x=r[c];tr.append(el("td",typeof x=="number"?(Number.isNaN(x)?"－":x.toLocaleString("ja",{maximumFractionDigits:c=="時価総額億円"?0:1})):x??""))});t.append(tr)})}
+M.forEach((m,i)=>{const b=el("button",m[0]);b.onclick=()=>{mode=i;sort=m[3];dir=m[4];draw()};$("modes").append(b)});
+["market","cap","vol"].forEach(i=>$(i).oninput=draw);
+function load(rows,label){data=rows.filter(r=>Number.isFinite(r.RCI9));$("info").textContent=data.length?label+"（"+data.length+"銘柄、基準週 "+data[0].週+"）":"データを読み込めませんでした。";draw()}
+fetch("rci_all.csv?"+Date.now()).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>load(parse(t),"自動更新データ")).catch(()=>{$("info").textContent="データがまだありません。GitHub Actionsを1回実行してください。"});
+draw();
+</script></body></html>
