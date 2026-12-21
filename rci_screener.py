@@ -60,13 +60,21 @@ def analyze(universe: pd.DataFrame, args) -> pd.DataFrame:
     for start in range(0, len(items), 100):
         batch = items[start:start + 100]
         tickers = [f"{s['code']}.T" for s in batch]
-        print(f"取得中 {start + len(batch)}/{len(items)}")
+        print(f"取得中 {start + len(batch)}/{len(items)}", flush=True)
         data = yf.download(tickers, period="2y", interval="1d", group_by="ticker",
                            auto_adjust=False, progress=False, threads=True)
         for s, t in zip(batch, tickers):
             try:
                 daily = data[t] if isinstance(data.columns, pd.MultiIndex) else data
-                w = to_weekly(daily.dropna(subset=["Close"]), args.include_current)
+                daily = daily.dropna(subset=["Close"])
+                if daily.empty:   # 同時取得の衝突などで取れなかった銘柄は1つずつやり直す
+                    one = yf.download(t, period="2y", interval="1d", auto_adjust=False,
+                                      progress=False, threads=False)
+                    if isinstance(one.columns, pd.MultiIndex):
+                        one.columns = one.columns.get_level_values(0)
+                    daily = one.dropna(subset=["Close"]) if "Close" in one else one
+                    time.sleep(0.3)
+                w = to_weekly(daily, args.include_current)
                 if len(w) < 27:
                     continue
                 c, prev = w["Close"], w["Close"].iloc[:-1]
@@ -78,6 +86,7 @@ def analyze(universe: pd.DataFrame, args) -> pd.DataFrame:
                     "週": w.index[-1].date(), "終値": round(float(c.iloc[-1]), 1),
                     "RCI9": rci(c, 9), "RCI9前週": rci(prev, 9), "RCI13": rci(c, 13),
                     "RCI26": rci(c, 26), "RCI26前週": rci(prev, 26),
+                    "MA52": float(c.iloc[-52:].mean()) if len(c) >= 52 else float("nan"),
                     "平均週出来高": int(volume),
                 })
             except KeyError:
@@ -94,7 +103,8 @@ def screen(df: pd.DataFrame, mode: str) -> pd.DataFrame:
     if mode == "1":
         hit = (df["RCI9前週"] <= BOTTOM_LINE) & (df["RCI9"] > df["RCI9前週"])
     elif mode == "2":
-        hit = (df["RCI26"] >= TREND_LINE) & (df["RCI9"] <= DIP_LINE)
+        hit = ((df["RCI26"] >= TREND_LINE) & (df["RCI9"] <= DIP_LINE)
+               & (df["RCI9"] > df["RCI9前週"]) & (df["終値"] > df["MA52"]))
     else:
         hit = (df["RCI9前週"] <= df["RCI26前週"]) & (df["RCI9"] > df["RCI26"])
     order = {"1": ("RCI9前週", True), "2": ("RCI9", True), "3": ("RCI26", False)}[mode]
@@ -127,7 +137,7 @@ def show(df: pd.DataFrame, mode: str, min_mcap: float = 0):
         result = result[caps >= min_mcap]
     print(f"\n【{MODES[mode]}】{len(result)}件 (基準週: {df['週'].max()})")
     if len(result):
-        cols = ["コード", "銘柄名", "終値", "RCI9前週", "RCI9", "RCI13", "RCI26"]
+        cols = ["コード", "銘柄名", "終値", "MA52", "RCI9前週", "RCI9", "RCI13", "RCI26"]
         if min_mcap:
             cols.append("時価総額億円")
         print(result[cols].head(30).to_string(index=False))
@@ -154,7 +164,7 @@ def main():
 
     if args.web:
         codes = pd.concat([screen(df, m)["コード"] for m in MODES]).unique()
-        print(f"時価総額を確認中({len(codes)}件)")
+        print(f"時価総額を確認中({len(codes)}件)", flush=True)
         caps = {c: market_cap(c) for c in codes}
         df.assign(時価総額億円=df["コード"].map(caps)).to_csv(
             "rci_all.csv", index=False, encoding="utf-8-sig")
