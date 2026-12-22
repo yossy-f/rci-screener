@@ -106,7 +106,8 @@ def screen(df: pd.DataFrame, mode: str) -> pd.DataFrame:
         hit = ((df["RCI26"] >= TREND_LINE) & (df["RCI9"] <= DIP_LINE)
                & (df["RCI9"] > df["RCI9前週"]) & (df["終値"] > df["MA52"]))
     else:
-        hit = (df["RCI9前週"] <= df["RCI26前週"]) & (df["RCI9"] > df["RCI26"])
+        hit = ((df["RCI9前週"] <= df["RCI26前週"]) & (df["RCI9"] > df["RCI26"])
+               & (df["RCI9"] <= 0) & (df["RCI26"] <= 0))
     order = {"1": ("RCI9前週", True), "2": ("RCI9", True), "3": ("RCI26", False)}[mode]
     return df[hit].sort_values(order[0], ascending=order[1]).round(1)
 
