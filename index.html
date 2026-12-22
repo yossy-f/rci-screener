@@ -26,7 +26,7 @@ th{cursor:pointer;color:var(--sub);font-weight:600}td:nth-child(-n+2),th:nth-chi
 </main><script>
 const M=[["底打ち狙い","前週の9週RCIが-80以下で、今週上昇",r=>r.RCI9前週<=-80&&r.RCI9>r.RCI9前週,"RCI9前週",1],
 ["押し目買い","26週RCIが+50以上、9週RCIが-50以下で前週より上昇、終値が52週移動平均線より上",r=>r.RCI26>=50&&r.RCI9<=-50&&r.RCI9>r.RCI9前週&&r.終値>r.MA52,"RCI9",1],
-["トレンド転換","9週RCIが26週RCIを下から上に抜けた",r=>r.RCI9前週<=r.RCI26前週&&r.RCI9>r.RCI26,"RCI26",-1]];
+["トレンド転換","9週RCIが26週RCIを下から上に抜け、今週の9週・26週RCIがともに0以下",r=>r.RCI9前週<=r.RCI26前週&&r.RCI9>r.RCI26&&r.RCI9<=0&&r.RCI26<=0,"RCI26",-1]];
 const COLS=["コード","銘柄名","終値","MA52","RCI9前週","RCI9","RCI13","RCI26","時価総額億円"];
 let data=[],mode=0,sort=M[0][3],dir=M[0][4];
 const $=id=>document.getElementById(id);
